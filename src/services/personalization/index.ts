@@ -97,7 +97,7 @@ export async function getPreferences(userId: string): Promise<UserPreferencesDTO
     responseLength: row.responseLength,
     language: row.language,
     tone: row.tone,
-    preferredModes: row.preferredModes ?? [],
+    preferredModes: (row.preferredModes as string[] | null) ?? [],
     greetingPreference: row.greetingPreference,
     voiceRate: row.voiceRate,
   };

@@ -1,20 +1,17 @@
 // =============================================================
-// Prisma Client — Prisma 7 with PG Adapter, running on Cloudflare Workers
+// Prisma Client — Prisma 7 with D1 Adapter, running on Cloudflare Workers
 // =============================================================
-// Connection string: the Hyperdrive binding when one is configured, otherwise DATABASE_URL.
-// Workers cannot reuse a socket opened by another request, so every pooled connection is used once
-// (maxUses: 1) and closed. With Hyperdrive this is cheap: Hyperdrive keeps the real pool to Postgres.
+// Database: Cloudflare D1 (SQLite), bound as DB. The D1 binding is only reachable from inside a
+// Worker, so this client is only usable in the deployed app (or `vite dev`/`vite preview`, where the
+// Cloudflare Vite plugin provides a local D1), never from a plain Node script — see prisma/seed.ts and
+// CLOUDFLARE_DEPLOY.md for how schema/seed data reach the real (remote) D1 database instead.
 
 import { PrismaClient } from '@/generated/prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { cfEnv } from '@/lib/cf-env';
-
-function connectionString(): string {
-  return cfEnv().HYPERDRIVE?.connectionString ?? process.env.DATABASE_URL ?? '';
-}
+import { PrismaD1 } from '@prisma/adapter-d1';
+import { d1Database } from '@/lib/cf-env';
 
 function createPrismaClient() {
-  const adapter = new PrismaPg({ connectionString: connectionString(), maxUses: 1, idleTimeoutMillis: 1 });
+  const adapter = new PrismaD1(d1Database());
   return new PrismaClient({ adapter });
 }
 
@@ -22,7 +19,7 @@ const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
 };
 
-/** Created on first use (bindings are only readable once the Worker is running). */
+/** Created on first use (the D1 binding is only readable once the Worker is running). */
 function getPrisma(): PrismaClient {
   if (!globalForPrisma.prisma) globalForPrisma.prisma = createPrismaClient();
   return globalForPrisma.prisma;

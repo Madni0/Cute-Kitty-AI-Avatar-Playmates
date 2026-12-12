@@ -29,8 +29,12 @@ export const PROPOSED_PLANS: DefaultPlan[] = [
 
 /** Insert any missing proposed plans as unapproved + inactive. Never overwrites admin edits. */
 export async function ensureProposedPlans(): Promise<void> {
+  const existing = await prisma.videoPlanSetting.findMany({ select: { planKey: true } });
+  const existingKeys = new Set(existing.map((e) => e.planKey));
+  const missing = PROPOSED_PLANS.filter((p) => !existingKeys.has(p.planKey));
+  if (missing.length === 0) return;
   await prisma.videoPlanSetting.createMany({
-    data: PROPOSED_PLANS.map((p) => ({
+    data: missing.map((p) => ({
       planKey: p.planKey,
       label: p.label,
       kind: p.kind,
@@ -38,7 +42,6 @@ export async function ensureProposedPlans(): Promise<void> {
       approved: false,
       active: false,
     })),
-    skipDuplicates: true,
   });
 }
 

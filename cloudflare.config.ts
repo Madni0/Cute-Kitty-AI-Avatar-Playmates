@@ -4,11 +4,11 @@ import { bindings, defineConfig, defineWorker } from "cf/config";
 //
 // Before the first deploy:
 //   1. Create the R2 bucket:   npx cf r2 buckets create cute-kitty-uploads   (or in the dashboard)
-//   2. Create a Hyperdrive config pointing at your PostgreSQL database, and put its id below
-//      (or in a Hyperdrive dashboard, then paste the id here).
+//   2. Create the D1 database: npx cf d1 create cute-kitty-db   (or in the dashboard), then put its
+//      id below in place of the placeholder.
 //   3. Set each secret below with:   npx cf secret put <NAME> --worker cute-kitty
 //      At minimum: AUTH_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD. Add provider keys as you configure them.
-// See CLOUDFLARE_DEPLOY.md for the full walkthrough.
+// See CLOUDFLARE_DEPLOY.md for the full walkthrough (including applying migrations/seed data to D1).
 //
 // Locally (`npm run dev:vinext` / `vite preview`), values come from `.dev.vars` instead — copy
 // `.env.example` to `.dev.vars` and fill it in (never commit `.dev.vars`).
@@ -17,7 +17,7 @@ export default defineConfig({
     name: "cute-kitty",
     entrypoint: "vinext/server/fetch-handler",
     compatibilityDate: "2026-12-12",
-    // Needed for pg (TCP sockets), Buffer, node:crypto, node:path and process.env.
+    // Needed for Buffer, node:crypto, node:path and process.env.
     compatibilityFlags: ["nodejs_compat"],
     assets: {
       htmlHandling: "none",
@@ -28,18 +28,15 @@ export default defineConfig({
       ASSETS: bindings.assets(),
       // Admin character media + private profile pictures.
       UPLOADS: bindings.r2({ name: "cute-kitty-uploads" }),
-      // PostgreSQL, pooled by Hyperdrive. Replace the id with your own Hyperdrive config's id.
-      // `dev.connectionString` is only used for local `vite dev` / `vite preview`.
-      HYPERDRIVE: bindings.hyperdrive({
-        id: "00000000000000000000000000000000",
-        dev: { connectionString: process.env.DEV_DATABASE_URL },
-      }),
+      // Database. Replace the id with your own D1 database's id (from `npx cf d1 create` or the
+      // dashboard). Locally, `vite dev`/`vite preview` auto-provision a local D1 — no connection
+      // string needed.
+      DB: bindings.d1({ id: "095eb633-ebea-4d05-90c1-95d4cb4aac1c", name: "cute-kitty-db" }),
 
       // ---- App secrets (process.env.<NAME> at runtime; read from Worker secrets in prod, .dev.vars locally) ----
       AUTH_SECRET: bindings.secret(),
       ADMIN_EMAIL: bindings.secret(),
       ADMIN_PASSWORD: bindings.secret(),
-      DATABASE_URL: bindings.secret(), // fallback used only if HYPERDRIVE is removed
       CRON_SECRET: bindings.secret(),
 
       // AI chat

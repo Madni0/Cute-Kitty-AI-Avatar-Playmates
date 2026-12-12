@@ -9,14 +9,8 @@ generator client {
   runtime  = "cloudflare"
 }
 
-// Node.js build of the client, for scripts run on your computer (prisma/seed.ts)
-generator nodeClient {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma-node"
-}
-
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
 }
 
 // ----- Enums -----
@@ -64,14 +58,14 @@ enum MessageRole {
 // ----- Users -----
 
 model User {
-  id                    String    @id @default(uuid()) @db.Uuid
+  id                    String    @id @default(uuid())
   email                 String    @unique
   passwordHash          String    @map("password_hash")
   displayName           String?   @map("display_name")
   avatarUrl             String?   @map("avatar_url")
   role                  UserRole  @default(USER)
   emailVerified         Boolean   @default(false) @map("email_verified")
-  birthDate             DateTime? @map("birth_date") @db.Date
+  birthDate             DateTime? @map("birth_date")
   ageVerifiedAt         DateTime? @map("age_verified_at")
   ageVerificationMethod String?   @map("age_verification_method")
   createdAt             DateTime  @default(now()) @map("created_at")
@@ -96,8 +90,8 @@ model User {
 }
 
 model UserProfile {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @unique @map("user_id") @db.Uuid
+  id        String   @id @default(uuid())
+  userId    String   @unique @map("user_id")
   bio       String?
   timezone  String?  @default("UTC")
   locale    String?  @default("en-US")
@@ -112,8 +106,8 @@ model UserProfile {
 // ----- Sessions -----
 
 model Session {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
   token     String   @unique
   expiresAt DateTime @map("expires_at")
   createdAt DateTime @default(now()) @map("created_at")
@@ -128,8 +122,8 @@ model Session {
 // ----- Email Verification & Password Reset -----
 
 model VerificationToken {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
   token     String    @unique
   type      String // "email_verification" | "password_reset"
   expiresAt DateTime  @map("expires_at")
@@ -144,7 +138,7 @@ model VerificationToken {
 // ----- Characters -----
 
 model Character {
-  id             String          @id @default(uuid()) @db.Uuid
+  id             String          @id @default(uuid())
   slug           String          @unique
   displayName    String          @map("display_name")
   description    String
@@ -152,7 +146,7 @@ model Character {
   previewVideo   String?         @map("preview_video")
   status         CharacterStatus @default(AVAILABLE)
   order          Int             @default(0)
-  tags           String[]        @default([])
+  tags           Json            @default("[]") // string[] stored as JSON (SQLite/D1 has no native array type)
   isOfficial     Boolean         @default(false) @map("is_official")
   createdAt      DateTime        @default(now()) @map("created_at")
   updatedAt      DateTime        @updatedAt @map("updated_at")
@@ -175,21 +169,21 @@ model Character {
 }
 
 model CharacterPersonality {
-  id              String  @id @default(uuid()) @db.Uuid
-  characterId     String  @unique @map("character_id") @db.Uuid
+  id              String  @id @default(uuid())
+  characterId     String  @unique @map("character_id")
   personality     String?
   greeting        String?
   exampleDialogue String? @map("example_dialogue")
 
   // --- Phase 05 personality extensions ---
   background         String?
-  traits             String[] @default([])
+  traits             Json     @default("[]") // string[] stored as JSON
   communicationStyle String?  @map("communication_style")
   toneOfVoice        String?  @map("tone_of_voice")
-  interests          String[] @default([])
+  interests          Json     @default("[]") // string[] stored as JSON
   humorStyle         String?  @map("humor_style")
   emotionalStyle     String?  @map("emotional_style")
-  conversationModes  String[] @default([]) @map("conversation_modes")
+  conversationModes  Json     @default("[]") @map("conversation_modes") // string[] stored as JSON
   systemInstructions String?  @map("system_instructions")
   isProvisional      Boolean  @default(true) @map("is_provisional")
   // Admin edits only (partial CharacterPersonalityConfig as JSON). Null = use the built-in config unchanged.
@@ -205,8 +199,8 @@ model CharacterPersonality {
 }
 
 model CharacterMedia {
-  id          String   @id @default(uuid()) @db.Uuid
-  characterId String   @map("character_id") @db.Uuid
+  id          String   @id @default(uuid())
+  characterId String   @map("character_id")
   type        String // "image" | "video" | "audio"
   url         String
   filename    String?
@@ -225,9 +219,9 @@ model CharacterMedia {
 // ----- Conversations -----
 
 model Conversation {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String   @map("user_id") @db.Uuid
-  characterId String   @map("character_id") @db.Uuid
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  characterId String   @map("character_id")
   title       String?
   summary     String?
   mode        String   @default("normal")
@@ -245,8 +239,8 @@ model Conversation {
 }
 
 model ConversationMessage {
-  id             String      @id @default(uuid()) @db.Uuid
-  conversationId String      @map("conversation_id") @db.Uuid
+  id             String      @id @default(uuid())
+  conversationId String      @map("conversation_id")
   role           MessageRole
   content        String
   metadata       Json?
@@ -261,9 +255,9 @@ model ConversationMessage {
 // ----- Conversation Memory (Phase 05) -----
 
 model ConversationMemory {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String   @map("user_id") @db.Uuid
-  characterId String   @map("character_id") @db.Uuid
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  characterId String   @map("character_id")
   scope       String // "short_term" | "long_term" | "character_context"
   key         String
   value       String
@@ -282,10 +276,10 @@ model ConversationMemory {
 // ----- AI Usage Logs (Phase 05) -----
 
 model AIUsageLog {
-  id               String   @id @default(uuid()) @db.Uuid
-  userId           String   @map("user_id") @db.Uuid
-  characterId      String?  @map("character_id") @db.Uuid
-  conversationId   String?  @map("conversation_id") @db.Uuid
+  id               String   @id @default(uuid())
+  userId           String   @map("user_id")
+  characterId      String?  @map("character_id")
+  conversationId   String?  @map("conversation_id")
   provider         String
   model            String
   promptTokens     Int      @default(0) @map("prompt_tokens")
@@ -306,9 +300,9 @@ model AIUsageLog {
 // ----- User Character Library -----
 
 model UserCharacterLibrary {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String   @map("user_id") @db.Uuid
-  characterId String   @map("character_id") @db.Uuid
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  characterId String   @map("character_id")
   addedAt     DateTime @default(now()) @map("added_at")
 
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -321,8 +315,8 @@ model UserCharacterLibrary {
 // ----- Subscriptions -----
 
 model Subscription {
-  id                   String             @id @default(uuid()) @db.Uuid
-  userId               String             @unique @map("user_id") @db.Uuid
+  id                   String             @id @default(uuid())
+  userId               String             @unique @map("user_id")
   tier                 SubscriptionTier   @default(FREE)
   status               SubscriptionStatus @default(ACTIVE)
   currentPeriodStart   DateTime?          @map("current_period_start")
@@ -341,8 +335,8 @@ model Subscription {
 // ----- Usage Records -----
 
 model UsageRecord {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @map("user_id") @db.Uuid
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
   type       String // "message" | "voice_minute" | "video_minute"
   quantity   Int      @default(1)
   metadata   Json?
@@ -358,8 +352,8 @@ model UsageRecord {
 // ----- Payments -----
 
 model Payment {
-  id              String        @id @default(uuid()) @db.Uuid
-  userId          String        @map("user_id") @db.Uuid
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
   amountCents     Int           @map("amount_cents")
   currency        String        @default("usd")
   status          PaymentStatus @default(PENDING)
@@ -378,8 +372,8 @@ model Payment {
 // ----- Account Settings -----
 
 model AccountSettings {
-  id                 String  @id @default(uuid()) @db.Uuid
-  userId             String  @unique @map("user_id") @db.Uuid
+  id                 String  @id @default(uuid())
+  userId             String  @unique @map("user_id")
   emailNotifications Boolean @default(true) @map("email_notifications")
   voiceChatEnabled   Boolean @default(false) @map("voice_chat_enabled")
   memoryEnabled      Boolean @default(false) @map("memory_enabled")
@@ -397,9 +391,9 @@ model AccountSettings {
 // ----- Voice Sessions (Phase 06) -----
 
 model VoiceSession {
-  id              String    @id @default(uuid()) @db.Uuid
-  userId          String    @map("user_id") @db.Uuid
-  characterId     String    @map("character_id") @db.Uuid
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  characterId     String    @map("character_id")
   provider        String    @default("openai") // "openai" | "elevenlabs" | "deepgram" | "cartesia" | "dev"
   voiceId         String?   @map("voice_id")
   status          String    @default("active") // "active" | "completed" | "failed"
@@ -422,9 +416,9 @@ model VoiceSession {
 // Client-reported durations are never trusted.
 
 model AvatarSession {
-  id              String    @id @default(uuid()) @db.Uuid
-  userId          String    @map("user_id") @db.Uuid
-  characterId     String    @map("character_id") @db.Uuid
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  characterId     String    @map("character_id")
   provider        String // "simli" | "heygen" | "tavus" | "did"
   avatarId        String?   @map("avatar_id")
   status          String    @default("active") // "active" | "completed" | "expired" | "failed"
@@ -450,9 +444,9 @@ model AvatarSession {
 
 // Provider connection tests and runtime errors (no secrets are ever stored here).
 model AvatarProviderEvent {
-  id          String   @id @default(uuid()) @db.Uuid
+  id          String   @id @default(uuid())
   provider    String
-  characterId String?  @map("character_id") @db.Uuid
+  characterId String?  @map("character_id")
   kind        String // "connection_test" | "session_error" | "turn_error"
   ok          Boolean
   code        String?
@@ -467,7 +461,7 @@ model AvatarProviderEvent {
 // Configurable video-chat allowances. Rows are created UNAPPROVED. Enforced only when approved = true.
 // No prices are stored or implied here.
 model VideoPlanSetting {
-  id               String   @id @default(uuid()) @db.Uuid
+  id               String   @id @default(uuid())
   planKey          String   @unique @map("plan_key")
   label            String
   kind             String   @default("monthly") // "monthly" | "trial_once"
@@ -486,10 +480,10 @@ model VideoPlanSetting {
 // status: applied | partial | dispatched | executed | failed | unsupported_by_provider |
 //         disabled | unsupported_by_character | rejected_invalid | rejected_safety | rate_limited
 model AvatarActionLog {
-  id          String   @id @default(uuid()) @db.Uuid
-  sessionId   String   @map("session_id") @db.Uuid
-  userId      String   @map("user_id") @db.Uuid
-  characterId String   @map("character_id") @db.Uuid
+  id          String   @id @default(uuid())
+  sessionId   String   @map("session_id")
+  userId      String   @map("user_id")
+  characterId String   @map("character_id")
   actionId    String   @map("action_id")
   source      String // "speech" | "ui"
   provider    String
@@ -512,7 +506,7 @@ model AvatarActionLog {
 // Admin switches. A row can only DISABLE an action (global "*" or per provider).
 // It can never grant a capability the provider does not have.
 model AvatarActionSetting {
-  id        String   @id @default(uuid()) @db.Uuid
+  id        String   @id @default(uuid())
   actionId  String   @map("action_id")
   provider  String   @default("*")
   enabled   Boolean  @default(true)
@@ -525,8 +519,8 @@ model AvatarActionSetting {
 // ----- Moderation (Phase 08.1) -----
 // Records THAT something was blocked/flagged and why. Message content is never stored here.
 model ModerationEvent {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String?  @map("user_id") @db.Uuid
+  id        String   @id @default(uuid())
+  userId    String?  @map("user_id")
   surface   String // "chat" | "voice" | "avatar" | "memory" | "personality"
   direction String // "input" | "output"
   category  String // "minor_sexual" | "minor_roleplay" | "self_harm" | "sensitive_memory" | "policy"
@@ -543,13 +537,13 @@ model ModerationEvent {
 // Account-wide AI preferences. Every field is optional/defaulted; the admin personality and the safety
 // rules always take precedence (see services/personalization).
 model UserPreferences {
-  id                 String   @id @default(uuid()) @db.Uuid
-  userId             String   @unique @map("user_id") @db.Uuid
+  id                 String   @id @default(uuid())
+  userId             String   @unique @map("user_id")
   conversationStyle  String   @default("balanced") @map("conversation_style")
   responseLength     String   @default("medium") @map("response_length")
   language           String   @default("en")
   tone               String   @default("default")
-  preferredModes     String[] @default([]) @map("preferred_modes")
+  preferredModes     Json     @default("[]") @map("preferred_modes") // string[] stored as JSON
   greetingPreference String   @default("character") @map("greeting_preference")
   voiceRate          String   @default("normal") @map("voice_rate")
   createdAt          DateTime @default(now()) @map("created_at")
@@ -562,9 +556,9 @@ model UserPreferences {
 
 // Per-character overrides of the account-wide preferences. Never touches CharacterPersonality.
 model UserCharacterPreference {
-  id            String   @id @default(uuid()) @db.Uuid
-  userId        String   @map("user_id") @db.Uuid
-  characterId   String   @map("character_id") @db.Uuid
+  id            String   @id @default(uuid())
+  userId        String   @map("user_id")
+  characterId   String   @map("character_id")
   preferredMode String?  @map("preferred_mode")
   speakingStyle String?  @map("speaking_style")
   language      String?
