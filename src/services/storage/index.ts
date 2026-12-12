@@ -2,8 +2,8 @@
 // Storage Service — Local file storage & S3-compatible stubs
 // =============================================================
 
-import fs from 'node:fs/promises';
 import path from 'node:path';
+import { uploadsBucket } from '@/lib/cf-env';
 
 export interface StorageConfig {
   endpoint: string;
@@ -13,7 +13,10 @@ export interface StorageConfig {
   secretAccessKey: string;
 }
 
-const UPLOADS_ROOT = path.resolve(process.cwd(), 'public', 'uploads');
+// On Cloudflare Workers uploads live in the R2 bucket bound as UPLOADS, under the key prefix "uploads/".
+// They are served by the route src/app/uploads/[...path]/route.ts at the same /uploads/<path> URLs as before.
+const UPLOADS_ROOT = '/uploads';
+const R2_PREFIX = 'uploads/';
 
 function getStorageConfig(): StorageConfig | null {
   const endpoint = process.env.S3_ENDPOINT;
@@ -134,65 +137,70 @@ export function validateUpload(
 }
 
 /**
- * Resolve a relative path safely within UPLOADS_ROOT.
+ * Resolve a relative path safely within the uploads area (no traversal out of it).
  */
-function resolveSafeUploadPath(relativePath: string): {
+export function resolveSafeUploadPath(relativePath: string): {
   cleanRelative: string;
-  fullPath: string;
+  key: string;
 } {
   const cleanRelative = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
-  const fullPath = path.resolve(UPLOADS_ROOT, cleanRelative);
+  const full = path.posix.resolve(UPLOADS_ROOT, cleanRelative);
 
-  if (fullPath !== UPLOADS_ROOT && !fullPath.startsWith(UPLOADS_ROOT + path.sep)) {
+  if (full !== UPLOADS_ROOT && !full.startsWith(UPLOADS_ROOT + '/')) {
     throw new Error('Invalid upload path: path traversal is not allowed.');
   }
 
-  return { cleanRelative, fullPath };
+  const normalized = full.slice(UPLOADS_ROOT.length + 1);
+  return { cleanRelative: normalized, key: R2_PREFIX + normalized };
 }
 
 /**
- * Save a file buffer to local storage under public/uploads/<relativePath>.
+ * Save a file to the R2 uploads bucket under uploads/<relativePath>.
  * Returns the public URL path /uploads/<relativePath>.
  */
 export async function uploadFileLocal(
-  buffer: Buffer,
-  relativePath: string
+  buffer: Uint8Array,
+  relativePath: string,
+  contentType?: string
 ): Promise<string> {
-  const { cleanRelative, fullPath } = resolveSafeUploadPath(relativePath);
-  await fs.mkdir(path.dirname(fullPath), { recursive: true });
-  await fs.writeFile(fullPath, buffer);
+  const { cleanRelative, key } = resolveSafeUploadPath(relativePath);
+  await uploadsBucket().put(key, buffer, {
+    httpMetadata: contentType ? { contentType } : undefined,
+  });
   return `/uploads/${cleanRelative}`;
 }
 
 /**
- * Delete a file from local storage under public/uploads/<relativePath>.
+ * Delete a file from the R2 uploads bucket. Missing files are ignored.
  */
 export async function deleteFileLocal(relativePath: string): Promise<void> {
-  const { fullPath } = resolveSafeUploadPath(relativePath);
-  try {
-    await fs.unlink(fullPath);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw err;
-    }
-  }
+  const { key } = resolveSafeUploadPath(relativePath);
+  await uploadsBucket().delete(key);
 }
 
 /**
- * List files in a local upload directory under public/uploads/<directory>.
- * Returns relative file paths under the directory.
+ * List files directly inside uploads/<directory>.
+ * Returns file names relative to the directory.
  */
 export async function listLocalFiles(directory: string): Promise<string[]> {
-  const { fullPath } = resolveSafeUploadPath(directory);
-  try {
-    const entries = await fs.readdir(fullPath, { withFileTypes: true });
-    return entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      return [];
-    }
-    throw err;
-  }
+  const { key } = resolveSafeUploadPath(directory);
+  const prefix = key.endsWith('/') ? key : key + '/';
+  const names: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await uploadsBucket().list({ prefix, delimiter: '/', cursor });
+    for (const obj of page.objects) names.push(obj.key.slice(prefix.length));
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return names;
+}
+
+/**
+ * Read an uploaded file from R2 (used by the /uploads/[...path] route).
+ */
+export async function readUpload(relativePath: string): Promise<R2ObjectBody | null> {
+  const { key } = resolveSafeUploadPath(relativePath);
+  return uploadsBucket().get(key);
 }
 
 /**

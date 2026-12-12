@@ -5,6 +5,14 @@
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
+  // Cloudflare Workers (workerd) build of the client
+  runtime  = "cloudflare"
+}
+
+// Node.js build of the client, for scripts run on your computer (prisma/seed.ts)
+generator nodeClient {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma-node"
 }
 
 datasource db {

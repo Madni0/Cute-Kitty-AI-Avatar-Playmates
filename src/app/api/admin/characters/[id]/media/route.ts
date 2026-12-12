@@ -92,8 +92,8 @@ export async function POST(
 
     const sanitized = sanitizeFilename(file.name);
     const relativePath = characterMediaPath(character.slug, sanitized);
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const url = await uploadFileLocal(buffer, relativePath);
+    const buffer = new Uint8Array(await file.arrayBuffer());
+    const url = await uploadFileLocal(buffer, relativePath, file.type);
 
     const media = await prisma.$transaction(async (tx) => {
       if (parsed.isPrimary) {

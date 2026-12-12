@@ -4,8 +4,7 @@
 // rows owned by that id.
 // =============================================================
 
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import { uploadsBucket } from '@/lib/cf-env';
 import { prisma } from '@/lib/db';
 import { ApiError } from '@/lib/api-error';
 import { hashPassword, verifyPassword } from '@/lib/auth';
@@ -92,7 +91,8 @@ export async function changePassword(userId: string, currentSessionId: string | 
 
 // ---------- profile picture ----------
 
-const AVATAR_DIR = path.join(process.cwd(), 'data', 'avatars');
+// Profile pictures live in the private R2 bucket (key avatars/<userId>.<ext>); they are never publicly served.
+const avatarKey = (userId: string, ext: string) => `avatars/${userId}.${ext}`;
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 const TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' } as const;
 type Ext = keyof typeof TYPES;
@@ -108,7 +108,7 @@ export function sniffImage(buf: Uint8Array): Ext | null {
 }
 
 async function removeAvatarFiles(userId: string) {
-  await Promise.all((Object.keys(TYPES) as Ext[]).map((e) => fs.rm(path.join(AVATAR_DIR, `${userId}.${e}`), { force: true })));
+  await uploadsBucket().delete((Object.keys(TYPES) as Ext[]).map((e) => avatarKey(userId, e)));
 }
 
 export async function saveAvatar(userId: string, bytes: Uint8Array) {
@@ -116,21 +116,17 @@ export async function saveAvatar(userId: string, bytes: Uint8Array) {
   if (bytes.length > MAX_AVATAR_BYTES) throw new ApiError('INVALID_FILE', 'The image must be 2 MB or smaller.', 413);
   const ext = sniffImage(bytes);
   if (!ext) throw new ApiError('INVALID_FILE', 'Only PNG, JPEG or WebP images are accepted.', 415);
-  await fs.mkdir(AVATAR_DIR, { recursive: true });
   await removeAvatarFiles(userId);
-  await fs.writeFile(path.join(AVATAR_DIR, `${userId}.${ext}`), bytes);
+  await uploadsBucket().put(avatarKey(userId, ext), bytes, { httpMetadata: { contentType: TYPES[ext] } });
   const avatarUrl = `/api/user/avatar?v=${Date.now()}`;
   await prisma.user.update({ where: { id: userId }, data: { avatarUrl } });
   return { avatarUrl };
 }
 
-export async function readAvatar(userId: string): Promise<{ data: Buffer; contentType: string } | null> {
+export async function readAvatar(userId: string): Promise<{ data: Uint8Array; contentType: string } | null> {
   for (const ext of Object.keys(TYPES) as Ext[]) {
-    try {
-      return { data: await fs.readFile(path.join(AVATAR_DIR, `${userId}.${ext}`)), contentType: TYPES[ext] };
-    } catch {
-      /* try next */
-    }
+    const obj = await uploadsBucket().get(avatarKey(userId, ext));
+    if (obj) return { data: new Uint8Array(await obj.arrayBuffer()), contentType: TYPES[ext] };
   }
   return null;
 }
@@ -193,7 +189,6 @@ export async function deleteAccount(userId: string, password: string) {
   }
   await prisma.moderationEvent.updateMany({ where: { userId }, data: { userId: null } });
   await prisma.user.delete({ where: { id: userId } });
-  await fs.rm(path.join(AVATAR_DIR, `${userId}.png`), { force: true }).catch(() => undefined);
   await removeAvatarFiles(userId).catch(() => undefined);
   const stillThere = await prisma.user.count({ where: { id: userId } });
   return { deleted: stillThere === 0 };

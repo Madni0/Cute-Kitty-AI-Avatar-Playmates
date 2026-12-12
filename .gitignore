@@ -46,3 +46,9 @@ src/generated/
 tests/phase07/pg/node_modules
 tests/phase07/pg/pgdata
 scratch/
+.vinext/
+.cloudflare/
+
+# vinext / Cloudflare local secrets
+.dev.vars
+.dev.vars.*

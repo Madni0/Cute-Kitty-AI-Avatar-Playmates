@@ -70,10 +70,8 @@ export function handleApiError(err: unknown): NextResponse<ApiErrorResponse> {
     return errorResponse('Validation failed', 422, details);
   }
 
-  // Log unexpected errors in development
-  if (process.env.NODE_ENV === 'development') {
-    console.error('Unhandled API error:', err);
-  }
+  // Log unexpected errors (visible in `cf workers tail` / Workers Logs on Cloudflare)
+  console.error('Unhandled API error:', err);
 
   return errorResponse('Internal server error', 500);
 }

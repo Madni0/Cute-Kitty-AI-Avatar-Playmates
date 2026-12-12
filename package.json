@@ -2,7 +2,7 @@
   "name": "cute-kitty-ai-avatar-playmates-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Cute Kitty – AI Avatar Playmates: Premium AI companion platform",
+  "description": "Cute Kitty \u2013 AI Avatar Playmates: Premium AI companion platform",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -13,7 +13,11 @@
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:seed": "prisma db seed",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "dev:vinext": "vite dev --port 3001",
+    "build:vinext": "prisma generate && vite build",
+    "start:vinext": "vite preview",
+    "deploy:vinext": "prisma generate && vinext-cloudflare deploy"
   },
   "prisma": {
     "seed": "npx tsx prisma/seed.ts"
@@ -22,6 +26,7 @@
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@tailwindcss/postcss": "^4.3.5",
+    "@vinext/cloudflare": "^1.5.1",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "framer-motion": "^14.14.0",
@@ -31,22 +36,30 @@
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-server-dom-webpack": "^19.3.1",
     "simli-client": "^3.2.0",
     "tailwindcss": "^4.3.5",
+    "vinext": "^1.4.8",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.3",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^26.6.6",
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-rsc": "^0.5.41",
     "autoprefixer": "^10.6.2",
+    "cf": "^1.1.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.4.6",
     "postcss": "^8.5.33",
     "prisma": "^7.10.1",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
-  }
+    "typescript": "^7.0.2",
+    "vite": "^8.3.0"
+  },
+  "type": "module"
 }

@@ -4,8 +4,7 @@
 // Reports configuration state only; it does not call any external provider.
 // =============================================================
 
-import { existsSync } from 'node:fs';
-import path from 'node:path';
+import { cfEnv } from '@/lib/cf-env';
 import { OFFICIAL_CHARACTERS } from '@/config/characters';
 import { resolveAllAvatarProfiles } from '@/services/avatar';
 import { getProviderStatuses } from '@/services/avatar/providers';
@@ -22,6 +21,18 @@ export interface CharacterReadiness {
   supportedModes: string[];
 }
 
+/** Checks the Worker's static assets (public/) for the character portrait. */
+async function portraitExists(slug: string): Promise<boolean> {
+  const assets = cfEnv().ASSETS;
+  if (!assets) return false;
+  try {
+    const res = await assets.fetch(new Request(`https://assets.local/assets/characters/${slug}/profile.jpg`, { method: 'HEAD' }));
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function getAdminReadiness(): Promise<Record<string, CharacterReadiness>> {
   const [profiles] = await Promise.all([resolveAllAvatarProfiles()]);
   const providers = getProviderStatuses();
@@ -31,7 +42,7 @@ export async function getAdminReadiness(): Promise<Record<string, CharacterReadi
     const avatar = profiles.find((p) => p.slug === c.slug);
     const prov = providers.find((x) => x.id === avatar?.provider);
     out[c.slug] = {
-      portrait: existsSync(path.join(process.cwd(), 'public', 'assets', 'characters', c.slug, 'profile.jpg')),
+      portrait: await portraitExists(c.slug),
       textChat: { aiConfigured: isAIConfigured() },
       voice: { voiceVerified: Boolean(voice.voiceId), ttsConfigured: isTTSConfigured(voice), sttConfigured: isSTTConfigured() },
       avatar: {

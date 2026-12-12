@@ -11,7 +11,13 @@ import { enforceRateLimit } from '@/lib/rate-limit';
 import { setAgeOkCookie } from '@/lib/age-cookies';
 
 // Compared against when the email does not exist so response time does not reveal registered emails.
-const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 12);
+// Computed lazily (on first request) rather than at module load: Cloudflare Workers run top-level
+// module code outside request scope, where crypto.getRandomValues() is not available.
+let dummyHash: string | undefined;
+function getDummyHash(): string {
+  if (!dummyHash) dummyHash = bcrypt.hashSync('not-a-real-password', 12);
+  return dummyHash;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -20,7 +26,7 @@ export async function POST(request: NextRequest) {
     enforceRateLimit(`auth:login:email:${email}`, 8, 10 * 60_000);
 
     const user = await prisma.user.findUnique({ where: { email } });
-    const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
+    const valid = await verifyPassword(password, user?.passwordHash ?? getDummyHash());
     if (!user || !valid) return errorResponse('Invalid email or password', 401);
 
     await createSession(user.id);
