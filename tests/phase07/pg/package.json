@@ -1,0 +1,1 @@
+{ "name": "ck-test-pg", "private": true, "type": "module", "dependencies": { "embedded-postgres": "*" } }

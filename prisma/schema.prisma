@@ -1,0 +1,573 @@
+// =============================================================
+// Prisma Schema — Cute Kitty AI Avatar Playmates
+// =============================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ----- Enums -----
+
+enum UserRole {
+  USER
+  PREMIUM
+  ADMIN
+}
+
+enum CharacterStatus {
+  AVAILABLE
+  COMING_SOON
+  PREMIUM
+  DISABLED
+}
+
+enum SubscriptionTier {
+  FREE
+  BASIC
+  PREMIUM
+  ULTIMATE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  EXPIRED
+  PAST_DUE
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+// ----- Users -----
+
+model User {
+  id                    String    @id @default(uuid()) @db.Uuid
+  email                 String    @unique
+  passwordHash          String    @map("password_hash")
+  displayName           String?   @map("display_name")
+  avatarUrl             String?   @map("avatar_url")
+  role                  UserRole  @default(USER)
+  emailVerified         Boolean   @default(false) @map("email_verified")
+  birthDate             DateTime? @map("birth_date") @db.Date
+  ageVerifiedAt         DateTime? @map("age_verified_at")
+  ageVerificationMethod String?   @map("age_verification_method")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  profile              UserProfile?
+  sessions             Session[]
+  conversations        Conversation[]
+  voiceSessions        VoiceSession[]
+  avatarSessions       AvatarSession[]
+  charLibrary          UserCharacterLibrary[]
+  subscription         Subscription?
+  usageRecords         UsageRecord[]
+  payments             Payment[]
+  preferences          UserPreferences?
+  characterPreferences UserCharacterPreference[]
+  settings             AccountSettings?
+  memories             ConversationMemory[]
+  aiUsageLogs          AIUsageLog[]
+
+  @@map("users")
+}
+
+model UserProfile {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  bio       String?
+  timezone  String?  @default("UTC")
+  locale    String?  @default("en-US")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+// ----- Sessions -----
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+// ----- Email Verification & Password Reset -----
+
+model VerificationToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  token     String    @unique
+  type      String // "email_verification" | "password_reset"
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([token])
+  @@index([userId, type])
+  @@map("verification_tokens")
+}
+
+// ----- Characters -----
+
+model Character {
+  id             String          @id @default(uuid()) @db.Uuid
+  slug           String          @unique
+  displayName    String          @map("display_name")
+  description    String
+  referenceImage String          @map("reference_image")
+  previewVideo   String?         @map("preview_video")
+  status         CharacterStatus @default(AVAILABLE)
+  order          Int             @default(0)
+  tags           String[]        @default([])
+  isOfficial     Boolean         @default(false) @map("is_official")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  personality          CharacterPersonality?
+  media                CharacterMedia[]
+  conversations        Conversation[]
+  voiceSessions        VoiceSession[]
+  avatarSessions       AvatarSession[]
+  userLibraries        UserCharacterLibrary[]
+  memories             ConversationMemory[]
+  userPreferences      UserCharacterPreference[]
+  voiceConfig          Json?                     @map("voice_config")
+  aiConfig             Json?                     @map("ai_config")
+  behaviorInstructions String?                   @map("behavior_instructions")
+
+  @@index([slug])
+  @@index([status])
+  @@map("characters")
+}
+
+model CharacterPersonality {
+  id              String  @id @default(uuid()) @db.Uuid
+  characterId     String  @unique @map("character_id") @db.Uuid
+  personality     String?
+  greeting        String?
+  exampleDialogue String? @map("example_dialogue")
+
+  // --- Phase 05 personality extensions ---
+  background         String?
+  traits             String[] @default([])
+  communicationStyle String?  @map("communication_style")
+  toneOfVoice        String?  @map("tone_of_voice")
+  interests          String[] @default([])
+  humorStyle         String?  @map("humor_style")
+  emotionalStyle     String?  @map("emotional_style")
+  conversationModes  String[] @default([]) @map("conversation_modes")
+  systemInstructions String?  @map("system_instructions")
+  isProvisional      Boolean  @default(true) @map("is_provisional")
+  // Admin edits only (partial CharacterPersonalityConfig as JSON). Null = use the built-in config unchanged.
+  overrides          Json?
+  updatedBy          String?  @map("updated_by")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@map("character_personalities")
+}
+
+model CharacterMedia {
+  id          String   @id @default(uuid()) @db.Uuid
+  characterId String   @map("character_id") @db.Uuid
+  type        String // "image" | "video" | "audio"
+  url         String
+  filename    String?
+  mimeType    String?  @map("mime_type")
+  sizeBytes   Int?     @map("size_bytes")
+  isPrimary   Boolean  @default(false) @map("is_primary")
+  order       Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([characterId, type])
+  @@map("character_media")
+}
+
+// ----- Conversations -----
+
+model Conversation {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  characterId String   @map("character_id") @db.Uuid
+  title       String?
+  summary     String?
+  mode        String   @default("normal")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  character Character             @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  messages  ConversationMessage[]
+
+  @@index([userId])
+  @@index([characterId])
+  @@index([userId, updatedAt])
+  @@map("conversations")
+}
+
+model ConversationMessage {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @map("conversation_id") @db.Uuid
+  role           MessageRole
+  content        String
+  metadata       Json?
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("conversation_messages")
+}
+
+// ----- Conversation Memory (Phase 05) -----
+
+model ConversationMemory {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  characterId String   @map("character_id") @db.Uuid
+  scope       String // "short_term" | "long_term" | "character_context"
+  key         String
+  value       String
+  approved    Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([userId, characterId])
+  @@index([userId, scope])
+  @@map("conversation_memories")
+}
+
+// ----- AI Usage Logs (Phase 05) -----
+
+model AIUsageLog {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  characterId      String?  @map("character_id") @db.Uuid
+  conversationId   String?  @map("conversation_id") @db.Uuid
+  provider         String
+  model            String
+  promptTokens     Int      @default(0) @map("prompt_tokens")
+  completionTokens Int      @default(0) @map("completion_tokens")
+  totalTokens      Int      @default(0) @map("total_tokens")
+  latencyMs        Int?     @map("latency_ms")
+  success          Boolean  @default(true)
+  errorMessage     String?  @map("error_message")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("ai_usage_logs")
+}
+
+// ----- User Character Library -----
+
+model UserCharacterLibrary {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  characterId String   @map("character_id") @db.Uuid
+  addedAt     DateTime @default(now()) @map("added_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, characterId])
+  @@map("user_character_library")
+}
+
+// ----- Subscriptions -----
+
+model Subscription {
+  id                   String             @id @default(uuid()) @db.Uuid
+  userId               String             @unique @map("user_id") @db.Uuid
+  tier                 SubscriptionTier   @default(FREE)
+  status               SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart   DateTime?          @map("current_period_start")
+  currentPeriodEnd     DateTime?          @map("current_period_end")
+  cancelAtPeriodEnd    Boolean            @default(false) @map("cancel_at_period_end")
+  stripeSubscriptionId String?            @unique @map("stripe_subscription_id")
+  planKey              String?            @map("plan_key")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+// ----- Usage Records -----
+
+model UsageRecord {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  type       String // "message" | "voice_minute" | "video_minute"
+  quantity   Int      @default(1)
+  metadata   Json?
+  recordedAt DateTime @default(now()) @map("recorded_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([userId, recordedAt])
+  @@map("usage_records")
+}
+
+// ----- Payments -----
+
+model Payment {
+  id              String        @id @default(uuid()) @db.Uuid
+  userId          String        @map("user_id") @db.Uuid
+  amountCents     Int           @map("amount_cents")
+  currency        String        @default("usd")
+  status          PaymentStatus @default(PENDING)
+  stripePaymentId String?       @unique @map("stripe_payment_id")
+  description     String?
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("payments")
+}
+
+// ----- Account Settings -----
+
+model AccountSettings {
+  id                 String  @id @default(uuid()) @db.Uuid
+  userId             String  @unique @map("user_id") @db.Uuid
+  emailNotifications Boolean @default(true) @map("email_notifications")
+  voiceChatEnabled   Boolean @default(false) @map("voice_chat_enabled")
+  memoryEnabled      Boolean @default(false) @map("memory_enabled")
+  soundEffects       Boolean @default(false) @map("sound_effects")
+  // Phase 09 notification categories. emailNotifications = product announcements.
+  notifySubscription Boolean @default(true) @map("notify_subscription")
+  notifyReminders    Boolean @default(false) @map("notify_reminders")
+  theme              String  @default("dark")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("account_settings")
+}
+
+// ----- Voice Sessions (Phase 06) -----
+
+model VoiceSession {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  characterId     String    @map("character_id") @db.Uuid
+  provider        String    @default("openai") // "openai" | "elevenlabs" | "deepgram" | "cartesia" | "dev"
+  voiceId         String?   @map("voice_id")
+  status          String    @default("active") // "active" | "completed" | "failed"
+  durationSeconds Int       @default(0) @map("duration_seconds")
+  messageCount    Int       @default(0) @map("message_count")
+  startedAt       DateTime  @default(now()) @map("started_at")
+  endedAt         DateTime? @map("ended_at")
+  metadata        Json?
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([characterId])
+  @@map("voice_sessions")
+}
+
+// ----- Avatar Video Sessions (Phase 07 / 07.1) -----
+// Usage is accounted from SERVER timestamps only (startedAt, lastHeartbeatAt, endedAt).
+// Client-reported durations are never trusted.
+
+model AvatarSession {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  characterId     String    @map("character_id") @db.Uuid
+  provider        String // "simli" | "heygen" | "tavus" | "did"
+  avatarId        String?   @map("avatar_id")
+  status          String    @default("active") // "active" | "completed" | "expired" | "failed"
+  endReason       String?   @map("end_reason") // "user" | "heartbeat_timeout" | "allowance_exhausted" | "max_duration" | "replaced" | "error"
+  startedAt       DateTime  @default(now()) @map("started_at")
+  lastHeartbeatAt DateTime  @default(now()) @map("last_heartbeat_at")
+  expiresAt       DateTime  @map("expires_at")
+  endedAt         DateTime? @map("ended_at")
+  billedSeconds   Int       @default(0) @map("billed_seconds")
+  turnCount       Int       @default(0) @map("turn_count")
+  metadata        Json?
+
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  character  Character         @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  actionLogs AvatarActionLog[]
+
+  @@index([userId, status])
+  @@index([characterId])
+  @@index([status, lastHeartbeatAt])
+  @@index([userId, startedAt])
+  @@map("avatar_sessions")
+}
+
+// Provider connection tests and runtime errors (no secrets are ever stored here).
+model AvatarProviderEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  provider    String
+  characterId String?  @map("character_id") @db.Uuid
+  kind        String // "connection_test" | "session_error" | "turn_error"
+  ok          Boolean
+  code        String?
+  message     String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([provider, createdAt])
+  @@index([createdAt])
+  @@map("avatar_provider_events")
+}
+
+// Configurable video-chat allowances. Rows are created UNAPPROVED. Enforced only when approved = true.
+// No prices are stored or implied here.
+model VideoPlanSetting {
+  id               String   @id @default(uuid()) @db.Uuid
+  planKey          String   @unique @map("plan_key")
+  label            String
+  kind             String   @default("monthly") // "monthly" | "trial_once"
+  allowanceMinutes Int      @map("allowance_minutes")
+  approved         Boolean  @default(false)
+  active           Boolean  @default(false)
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@map("video_plan_settings")
+}
+
+// ----- Interactive avatar actions (Phase 08) -----
+
+// One row per recognised action request (spoken or UI). Records what actually happened.
+// status: applied | partial | dispatched | executed | failed | unsupported_by_provider |
+//         disabled | unsupported_by_character | rejected_invalid | rejected_safety | rate_limited
+model AvatarActionLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  sessionId   String   @map("session_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  characterId String   @map("character_id") @db.Uuid
+  actionId    String   @map("action_id")
+  source      String // "speech" | "ui"
+  provider    String
+  status      String
+  params      Json?
+  matched     String? // the short command phrase that matched (max 100 chars)
+  message     String?
+  error       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  session AvatarSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([actionId, createdAt])
+  @@index([sessionId])
+  @@index([status, createdAt])
+  @@map("avatar_action_logs")
+}
+
+// Admin switches. A row can only DISABLE an action (global "*" or per provider).
+// It can never grant a capability the provider does not have.
+model AvatarActionSetting {
+  id        String   @id @default(uuid()) @db.Uuid
+  actionId  String   @map("action_id")
+  provider  String   @default("*")
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([actionId, provider])
+  @@map("avatar_action_settings")
+}
+
+// ----- Moderation (Phase 08.1) -----
+// Records THAT something was blocked/flagged and why. Message content is never stored here.
+model ModerationEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  surface   String // "chat" | "voice" | "avatar" | "memory" | "personality"
+  direction String // "input" | "output"
+  category  String // "minor_sexual" | "minor_roleplay" | "self_harm" | "sensitive_memory" | "policy"
+  action    String // "blocked" | "crisis_message" | "replaced"
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([category, createdAt])
+  @@map("moderation_events")
+}
+
+// ----- Phase 09: personalization -----
+
+// Account-wide AI preferences. Every field is optional/defaulted; the admin personality and the safety
+// rules always take precedence (see services/personalization).
+model UserPreferences {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @unique @map("user_id") @db.Uuid
+  conversationStyle  String   @default("balanced") @map("conversation_style")
+  responseLength     String   @default("medium") @map("response_length")
+  language           String   @default("en")
+  tone               String   @default("default")
+  preferredModes     String[] @default([]) @map("preferred_modes")
+  greetingPreference String   @default("character") @map("greeting_preference")
+  voiceRate          String   @default("normal") @map("voice_rate")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+// Per-character overrides of the account-wide preferences. Never touches CharacterPersonality.
+model UserCharacterPreference {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  characterId   String   @map("character_id") @db.Uuid
+  preferredMode String?  @map("preferred_mode")
+  speakingStyle String?  @map("speaking_style")
+  language      String?
+  notes         String?
+  useMemory     Boolean? @map("use_memory")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, characterId])
+  @@map("user_character_preferences")
+}
